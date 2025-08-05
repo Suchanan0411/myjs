@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>API + Chart.js</title>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="css/js.css" />
+  <style>
+    body {
+      font-family: sans-serif;
+      padding: 20px;
+      text-align: center;
+    }
+    .box {
+      border: 1px solid #ccc;
+      border-radius: 10px;
+      margin: 20px auto;
+      padding: 20px;
+      max-width: 600px;
+    }
+    .center-buttons {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .error {
+      color: red;
+    }
+    canvas {
+      max-width: 100%;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>ตัวอย่างการข้อมูล API + Chart.js</h1>
+
+  <div class="box">
+    <h2>ดึงโพสต์ (Fetch API)</h2>
+    <button id="btnPosts" onclick="togglePosts()">โหลดโพสต์</button>
+    <ul id="post-list" style="display:none;"></ul>
+    <p id="post-error" class="error"></p>
+  </div>
+
+  <div class="box">
+    <h2>ดึงผู้ใช้ (Axios)</h2>
+    <button id="btnUsers" onclick="toggleUsers()">โหลดผู้ใช้</button>
+    <ul id="user-list" style="display:none;"></ul>
+    <p id="user-error" class="error"></p>
+  </div>
+
+  <div class="box">
+    <h2>กราฟจำนวนโพสต์ของแต่ละผู้ใช้</h2>
+    
+    <div class="center-buttons">
+      <button id="btnChart" onclick="toggleChart()">ดูกราฟ</button>
+      <label>เลือกประเภทกราฟ:
+        <select id="chartType">
+          <option value="bar">Bar</option>
+          <option value="line">Line</option>
+          <option value="pie">Pie</option>
+          <option value="doughnut">Doughnut</option>
+        </select>
+      </label>
+    </div>
+
+    <canvas id="myChart" style="display:none; margin-top: 20px;"></canvas>
+    <p id="chart-error" class="error"></p>
+  </div>
+
+  <script>
+    let myChartInstance = null;
+    let postChartData = null;
+
+    async function togglePosts() {
+      const list = document.getElementById('post-list');
+      const btn = document.getElementById('btnPosts');
+      const errorMsg = document.getElementById('post-error');
+
+      if (list.style.display === 'none') {
+        errorMsg.textContent = '';
+        btn.textContent = 'ซ่อนโพสต์';
+        list.innerHTML = 'กำลังโหลด...';
+        list.style.display = 'block';
+
+        try {
+          const res = await fetch('https://jsonplaceholder.typicode.com/posts?_limit=5');
+          if (!res.ok) throw new Error(`ดึงข้อมูลล้มเหลว: ${res.status}`);
+          const posts = await res.json();
+          list.innerHTML = '';
+          posts.forEach(p => {
+            const li = document.createElement('li');
+            li.innerHTML = `<strong>${p.title}</strong><p>${p.body}</p>`;
+            list.appendChild(li);
+          });
+        } catch (err) {
+          list.innerHTML = '';
+          errorMsg.textContent = 'เกิดข้อผิดพลาด: ' + err.message;
+        }
+      } else {
+        list.style.display = 'none';
+        btn.textContent = 'โหลดโพสต์';
+      }
+    }
+
+    async function toggleUsers() {
+      const list = document.getElementById('user-list');
+      const btn = document.getElementById('btnUsers');
+      const errorMsg = document.getElementById('user-error');
+
+      if (list.style.display === 'none') {
+        errorMsg.textContent = '';
+        btn.textContent = 'ซ่อนผู้ใช้';
+        list.innerHTML = 'กำลังโหลด...';
+        list.style.display = 'block';
+
+        try {
+          const res = await axios.get('https://jsonplaceholder.typicode.com/users');
+          list.innerHTML = '';
+          res.data.forEach(u => {
+            const li = document.createElement('li');
+            li.textContent = u.name;
+            list.appendChild(li);
+          });
+        } catch (err) {
+          list.innerHTML = '';
+          errorMsg.textContent = 'เกิดข้อผิดพลาด: ' + err.message;
+        }
+      } else {
+        list.style.display = 'none';
+        btn.textContent = 'โหลดผู้ใช้';
+      }
+    }
+
+    async function toggleChart() {
+      const canvas = document.getElementById('myChart');
+      const btn = document.getElementById('btnChart');
+      const errorMsg = document.getElementById('chart-error');
+
+      if (canvas.style.display === 'none') {
+        btn.textContent = 'ซ่อนกราฟ';
+        canvas.style.display = 'block';
+        errorMsg.textContent = '';
+
+        try {
+          if (!postChartData) {
+            const res = await fetch('https://jsonplaceholder.typicode.com/posts');
+            if (!res.ok) throw new Error(`ล้มเหลว: ${res.status}`);
+            const posts = await res.json();
+
+            const countByUser = {};
+            posts.forEach(p => {
+              countByUser[p.userId] = (countByUser[p.userId] || 0) + 1;
+            });
+
+            const labels = Object.keys(countByUser).map(id => `User ${id}`);
+            const data = Object.values(countByUser);
+
+            postChartData = { labels, data };
+          }
+
+          updateChart(document.getElementById('chartType').value);
+
+        } catch (err) {
+          canvas.style.display = 'none';
+          btn.textContent = 'ดูกราฟ';
+          errorMsg.textContent = 'เกิดข้อผิดพลาด: ' + err.message;
+        }
+      } else {
+        if (myChartInstance) {
+          myChartInstance.destroy();
+          myChartInstance = null;
+        }
+        canvas.style.display = 'none';
+        btn.textContent = 'ดูกราฟ';
+      }
+    }
+
+    function updateChart(type) {
+      const canvas = document.getElementById('myChart');
+      const { labels, data } = postChartData;
+
+      if (myChartInstance) myChartInstance.destroy();
+
+      myChartInstance = new Chart(canvas.getContext('2d'), {
+        type: type,
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'จำนวนโพสต์',
+            data: data,
+            backgroundColor: [
+              '#007bff', '#28a745', '#ffc107', '#dc3545',
+              '#17a2b8', '#6610f2', '#6f42c1', '#e83e8c',
+              '#fd7e14', '#20c997'
+            ]
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            tooltip: {
+              callbacks: {
+                label: ctx => `โพสต์: ${ctx.parsed}`
+              }
+            }
+          }
+        }
+      });
+    }
+
+
+    document.getElementById('chartType').addEventListener('change', () => {
+      const canvas = document.getElementById('myChart');
+      if (canvas.style.display !== 'none' && postChartData) {
+        const newType = document.getElementById('chartType').value;
+        updateChart(newType);
+      }
+    });
+  </script>
+</body>
+</html>
